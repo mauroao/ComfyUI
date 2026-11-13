@@ -42,6 +42,18 @@ ln -sf "$SCRIPT_DIR/files/nodes.py" "$COMFY_ROOT/custom_nodes/ComfyUI-TeaCache/n
 # ComfyUI-JoyCaption crashes on transformers 5 (image processor size is a SizeDict, not a dict)
 ln -sf "$SCRIPT_DIR/files/ComfyUI-JoyCaption/JC.py" "$COMFY_ROOT/custom_nodes/ComfyUI-JoyCaption/JC.py"
 
+# Impact Pack only creates impact-pack.ini from its install.py (run by ComfyUI-Manager, not by git clone)
+# and logs a KeyError traceback on every startup without it. Same values as its write_config() defaults.
+cat > "$COMFY_ROOT/custom_nodes/comfyui-impact-pack/impact-pack.ini" <<EOF
+[default]
+sam_editor_cpu = False
+sam_editor_model = sam_vit_b_01ec64.pth
+custom_wildcards = $COMFY_ROOT/custom_nodes/comfyui-impact-pack/custom_wildcards
+disable_gpu_opencv = True
+gpu_gaussian_blur = False
+wildcard_cache_limit_mb = 50
+EOF
+
 # comfyui-wan-frame-length isn't a clonable repo — it's a hand-written local node
 # (a single INT primitive constrained to step=4 for WAN's 4n+1 frame-count rule),
 # kept in mauro-files/files/ and symlinked into place like the TeaCache fix above.
