@@ -217,5 +217,8 @@
     "Comfy.InstalledVersion": "1.43.18",
     "Comfy.TutorialCompleted": true,
     "Comfy.Queue.ShowRunProgressBar": false,
-    "Comfy.Queue.QPOV2": true
+    "Comfy.Queue.QPOV2": true,
+    "Comfy.WorkflowActions.SeenItems": [
+        "deploy-as-api"
+    ]
 }
