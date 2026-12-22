@@ -1,14 +1,14 @@
 #!/bin/bash
 # =============================================================================
-# Script 1: Install CUDA Toolkit 12.8 on WSL Ubuntu
+# Script 1: Install CUDA Toolkit 13.0 on WSL Ubuntu
 # Target: WSL Ubuntu 24.04 + RTX 4060 Ti (or any Ada/Ampere GPU)
 # =============================================================================
 
 set -euo pipefail
 trap 'echo "ERROR: Command failed at line $LINENO with exit code $?" >&2; exit 1' ERR
 
-CUDA_VERSION="12.8"
-CUDA_PKG="cuda-toolkit-12-8"
+CUDA_VERSION="13.0"
+CUDA_PKG="cuda-toolkit-13-0"
 CUDA_PATH="/usr/local/cuda-${CUDA_VERSION}"
 KEYRING_DEB="cuda-keyring_1.1-1_all.deb"
 KEYRING_URL="https://developer.download.nvidia.com/compute/cuda/repos/wsl-ubuntu/x86_64/${KEYRING_DEB}"
@@ -27,10 +27,10 @@ echo ""
 # -----------------------------------------------------------------------------
 # Step 1: Check if CUDA toolkit (nvcc) is already installed
 # -----------------------------------------------------------------------------
-echo ">>> Checking if CUDA toolkit is already installed..."
+echo ">>> Checking if CUDA toolkit ${CUDA_VERSION} is already installed..."
 
-if command -v nvcc &> /dev/null; then
-    INSTALLED_VERSION=$(nvcc --version | grep "release" | awk '{print $6}' | tr -d ',')
+if [[ -x "${CUDA_PATH}/bin/nvcc" ]]; then
+    INSTALLED_VERSION=$("${CUDA_PATH}/bin/nvcc" --version | grep "release" | awk '{print $6}' | tr -d ',')
     echo -e "${YELLOW}[WARNING] CUDA toolkit already installed: ${INSTALLED_VERSION}${NC}"
     echo ""
     echo "If you want to reinstall or change versions, run:"
@@ -41,7 +41,7 @@ if command -v nvcc &> /dev/null; then
     exit 0
 fi
 
-echo -e "${GREEN}[OK] No existing CUDA toolkit found. Proceeding with installation.${NC}"
+echo -e "${GREEN}[OK] CUDA toolkit ${CUDA_VERSION} not found. Proceeding with installation.${NC}"
 echo ""
 
 # -----------------------------------------------------------------------------
@@ -76,11 +76,13 @@ BASHRC_EXPORT_LD="export LD_LIBRARY_PATH=${CUDA_PATH}/lib64:/usr/lib/wsl/lib:\$L
 if grep -qF "${CUDA_PATH}/bin" ~/.bashrc; then
     echo -e "${YELLOW}[SKIP] PATH already set in ~/.bashrc${NC}"
 else
+    cp ~/.bashrc ~/.bashrc.bak-cuda
+    sed -i -E '/^# CUDA Toolkit [0-9.]+$/d; /^export (PATH|LD_LIBRARY_PATH)=\/usr\/local\/cuda-[0-9.]+\//d' ~/.bashrc
     echo "" >> ~/.bashrc
     echo "# CUDA Toolkit ${CUDA_VERSION}" >> ~/.bashrc
     echo "${BASHRC_EXPORT_PATH}" >> ~/.bashrc
     echo "${BASHRC_EXPORT_LD}" >> ~/.bashrc
-    echo -e "${GREEN}[OK] ~/.bashrc updated.${NC}"
+    echo -e "${GREEN}[OK] ~/.bashrc updated (previous version saved as ~/.bashrc.bak-cuda).${NC}"
 fi
 
 # Apply to current session

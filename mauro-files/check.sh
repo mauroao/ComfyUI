@@ -124,7 +124,9 @@ check_sage() {
 }
 
 check_cuda() {
-    local required="12.8"
+    local required
+    required=$("$PYTHON" -c "import torch; print(torch.version.cuda or '')" 2>/dev/null) || true
+    required="${required:-13.0}"
     NAMES+=("CUDA Toolkit")
     REQUIRED+=("$required")
     local ver

@@ -24,7 +24,7 @@ echo -e "${GREEN}[OK] Environment: WSL (${WSL_DISTRO_NAME})${NC}"
 echo -e "${GREEN}[OK] venv active: ${VIRTUAL_ENV}${NC}"
 echo ""
 
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+pip install torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
 
 echo -e "${GREEN}All commands executed successfully.${NC}"
 exit 0

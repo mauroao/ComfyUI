@@ -41,11 +41,23 @@ sage_check_installed() {
 sage_check_build_deps() {
     echo ">>> Checking build dependencies..."
 
+    TORCH_CUDA=$(python -c "import torch; print(torch.version.cuda or '')")
+    if [ -x "/usr/local/cuda-${TORCH_CUDA}/bin/nvcc" ]; then
+        export CUDA_HOME="/usr/local/cuda-${TORCH_CUDA}"
+        export PATH="${CUDA_HOME}/bin:${PATH}"
+    fi
+
     if ! command -v nvcc &> /dev/null; then
         echo -e "${RED}[ERROR] nvcc not found. Please install CUDA Toolkit first (install-cuda-toolkit.sh).${NC}"
         exit 1
     fi
     echo -e "${GREEN}[OK] nvcc: $(nvcc --version | grep release | awk '{print $6}' | tr -d ',')${NC}"
+
+    NVCC_CUDA=$(nvcc --version | sed -n -E 's/.*release ([0-9.]+).*/\1/p')
+    if [ "${NVCC_CUDA%%.*}" != "${TORCH_CUDA%%.*}" ]; then
+        echo -e "${RED}[ERROR] nvcc is CUDA ${NVCC_CUDA} but PyTorch was built for CUDA ${TORCH_CUDA}. Install the matching toolkit first (install-cuda-toolkit.sh).${NC}"
+        exit 1
+    fi
 
     if ! command -v gcc &> /dev/null; then
         echo -e "${RED}[ERROR] gcc not found. Run: sudo apt-get install build-essential${NC}"
