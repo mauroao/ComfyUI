@@ -40,13 +40,15 @@ Everything else (`comfy/`, `comfy_api/`, `comfy_execution/`, `comfy_extras/`, `a
 - Launch with the same `mauro-files/run.sh` — Darwin branch runs `python main.py --listen` (no SageAttention, it's CUDA-only).
 
 ### 3. RunPod Docker image (heavy video generation, higher resolutions)
-- Built/pushed via `mauro-files/Makefile` (`make -C mauro-files docker-build` / `docker-push`, image tag `mauroao/runpod-comfy:0.1.14`) and `mauro-files/Dockerfile` (base `runpod/pytorch:1.1.0-cu1281-torch280-ubuntu2404`).
-- No venv — system Python inside the container. Image build runs `install-custom-nodes.sh` + `install-pip-requirements.sh`.
+- Built/pushed via `mauro-files/Makefile` (`make -C mauro-files docker-build` / `docker-push`, image tag `mauroao/runpod-comfy:0.1.16`) and `mauro-files/Dockerfile`. Bump `TAG` before every rebuild, so `docker-push` doesn't silently overwrite a published image.
+- **CUDA 13.0 since `0.1.16`** (built on 2026-12-22, 22.5GB, tested locally on the 4060 Ti but not on RunPod: fast kernels active, all 19 custom nodes load, SageAttention builds and runs; no full generation was run in the container). `0.1.15` (2026-08-07) and older are on CUDA 12.8, without the fast comfy-kitchen kernels (see the WSL section).
+  - Base `runpod/base:3.1.1-cuda1300-ubuntu2404` (CUDA 13.0 toolkit, no PyTorch), plus the same PyTorch 2.11.0 cu130 wheels as WSL. Keep the pins in `Dockerfile` and `local-only/install-pytorch` equal. There is no `runpod/pytorch` tag with torch 2.11, and that image is just `runpod/base` plus PyTorch, so starting from the base avoids shipping PyTorch twice.
+  - Avoid `runpod/pytorch:*-cu1300-torch280-*`: `cu1300` there is only the toolkit, its PyTorch is a cu129 wheel, so the fast kernels stay disabled. The last `Dockerfile` step fails the build if PyTorch isn't cu130.
+  - The host needs an NVIDIA driver of the 580 branch or newer. When deploying, select every CUDA version from 13.0 up, not only 13.0: the RunPod filter reportedly matches exact versions, and hosts with newer drivers (13.1, 13.2) run this image too. On an older host the container fails to start with `unsatisfied condition: cuda>=13.0`.
+- No venv — system Python inside the container. Image build runs `install-custom-nodes.sh` + `install-pip-requirements.sh`. SageAttention isn't in the image: run `install-sageattention.sh` inside the pod, since `run.sh` always passes `--use-sage-attention`.
 - Same `run.sh` "else" branch: sets `AIOHTTP_NO_SENDFILE=1`, runs `python main.py --listen --use-sage-attention`.
 - Models are pulled at container runtime via the `download-*.sh` scripts, not baked into the image.
-- **Previous image pushed: `0.1.13` on 2026-04-04** (confirmed via Docker Hub), ~4 months and 700+ upstream commits stale by 2026-08-05 — that's why the base image was bumped to `1.1.0` and the tag to `0.1.14` (same CUDA 12.8.1 / torch 2.8.0 pins, deliberately not moving to CUDA 13 yet). The image is still on CUDA 12.8, so it runs without the fast comfy-kitchen kernels (see the WSL section); moving it to a CUDA 13 base image is pending.
-  - Upstream ComfyUI added a new hard pip dependency, `comfy-kitchen` (currently pinned `==0.2.26` in `requirements.txt`), which provides the fp8/int8/NVFP4 quantized tensor-core kernels used by newer model releases (incl. MiniMax H3, see below). `install-pip-requirements.sh` already installs it automatically via `pip install -r requirements.txt` — no script change needed.
-  - Remember to bump `mauro-files/Makefile`'s `TAG` again on the *next* rebuild after this one, so `docker-push` doesn't silently overwrite `0.1.14`.
+- `.dockerignore` must exclude every folder with personal files or models, because `COPY . .` takes the rest and the Docker Hub repository is public. `0.1.14` and `0.1.15` shipped the images from `input/`; it's excluded since `0.1.16`.
 
 ## Model download scripts (`mauro-files/download-*.sh`)
 
@@ -62,6 +64,44 @@ Env vars required: `RP_TOKEN` (Civitai API token) for anything from civitai.com/
 - `download-minimax-image.sh` — MiniMax-H3-Image int8 diffusion model + image VAE + Qwen3.5 9B prompt expander, for `image/minimax_h3_image_edit_wsl.json`. The NVFP4 text encoder is the same file the H3 video workflows use.
 - `download-ace-step.sh` — ACE-Step 1.5 Turbo all-in-one checkpoint (model + text encoder + VAE in one file), for `audio/ace_step_1_5_m2m_retake.json`.
 
+## RunPod machine for image `0.1.16`
+
+Settings to pick when deploying `mauroao/runpod-comfy:0.1.16` (CUDA 13.0). Prices and specs come from RunPod's API on 2026-12-22; prices, stock and the RAM per machine change, so check them before deploying.
+
+| Setting | Value |
+|---|---|
+| GPU vendor | NVIDIA only. The MI300X/MI350 are AMD and don't work |
+| GPU generation | PyTorch cu130 supports Turing (RTX 20xx) or newer, so no V100. Prefer Ada, Hopper or Blackwell for the fp8 models |
+| VRAM | 24GB minimum, 32GB+ recommended, 96GB for high resolutions or long clips |
+| System RAM | 64GB recommended. H3 loads ~37GB of model files (diffusion model + text encoder) and offloads to RAM what doesn't fit in VRAM. The 4060 Ti machine has 62GB |
+| CUDA filter | 13.0 and every newer version (driver 580+) |
+| Container disk | 100GB for `download-minimax.sh` (~67GB), 130GB if also running `download-minimax-image.sh` (+~30GB). Models go to `/ComfyUI/models`, on the container disk, not on the `/workspace` volume, so they are lost when the pod stops |
+| HTTP port | 8188 (ComfyUI). Add 8888 for Jupyter, which also needs `JUPYTER_PASSWORD` |
+| Env vars | `RP_TOKEN` (Civitai) for the download scripts |
+| Region | Not the EU, UK, South Korea or US when using MiniMax-H3-Image (license) |
+
+| GPU | VRAM | Generation | Secure $/h | Use |
+|---|---|---|---|---|
+| RTX 4090 | 24GB | Ada | 0.89 | WAN 2.1/2.2, SDXL. Check the RAM, some machines have only 41GB |
+| RTX PRO 4500 Blackwell | 32GB | Blackwell | 0.72 | Cheapest 32GB with native NVFP4, slower chip than the 5090 |
+| **RTX 5090** | 32GB | Blackwell | 1.39 | **Default choice** for H3 and WAN |
+| L40S / RTX 6000 Ada | 48GB | Ada | 1.09 | More VRAM for long WAN clips, no native NVFP4 |
+| **RTX PRO 6000 Blackwell** | 96GB | Blackwell | 2.69 | H3 at high resolution or long duration, everything stays in VRAM |
+| H100 / H200 | 80-141GB | Hopper | 2.89-5.29 | Works, no native NVFP4 |
+| B200 / B300 | 180-288GB | Blackwell | 8.99-9.29 | Only when speed matters more than cost |
+
+Avoid Ampere (A40, A5000, A6000, A100, RTX 30xx): no native fp8. These picks are based on specs, not on benchmarks run on RunPod. SageAttention was only tested on the 4060 Ti (Ada), so on Blackwell check that `install-sageattention.sh` passes its functional test.
+
+First steps in the pod:
+```
+cd /ComfyUI
+./mauro-files/install-sageattention.sh
+./mauro-files/check.sh
+./mauro-files/download-minimax.sh
+./mauro-files/run.sh
+```
+The startup log must show `Found comfy_kitchen backend cuda: {'available': True, 'disabled': False`.
+
 ## RunPod GPU recommendations per video workflow
 
 Model formats differ across the tracked video workflows, which changes which RunPod GPU class makes sense. General rule: fp8 needs Ada Lovelace or newer (RTX 40xx/L40S/RTX 50xx/H100/B-series all qualify — Ampere/A100 has no native fp8 tensor cores and will fall back to a slower path); NVFP4 specifically only gets native tensor-core acceleration on Blackwell (RTX 50xx, RTX PRO 6000 Blackwell, B200/B300 — compute capability sm_120). On older architectures NVFP4 still works (comfy-kitchen/`comfy/quant_ops.py` has a software stochastic-rounding fallback) but slower, with the same VRAM footprint.
@@ -69,7 +109,7 @@ Model formats differ across the tracked video workflows, which changes which Run
 - **`wan-2.1-T2V-768.json`, `wan-2.1-T2V-768-v2.json`, `wan-2.1-I2V-768.json`** — single 14B diffusion model in `fp8_e4m3fn` + UMT5-XXL fp8 text encoder. Fits comfortably on a 24GB card. Recommended: **RTX 4090 (24GB)**; RTX 5090 (32GB) if it's cheap/available for extra headroom with LoRAs stacked.
 - **`wan-2.2-I2V-768-fp8.json`, `wan-2.2-FLF2V-768-fp8.json`** — WAN 2.2 MoE-style dual model (separate high-noise/low-noise 14B `fp8_scaled` checkpoints, swapped sequentially, not both resident at once) + same text encoder/VAE. Similar peak VRAM to 2.1 but more headroom is safer given the extra LoRA (lightx2v 4-step). Recommended: **RTX 4090 (24GB)** minimum, **RTX 5090 (32GB)** preferred.
 - **`wan-2.2-SVI-v2.json`** — same dual-model base plus the Stable Video Infinity v2 PRO LoRAs for long-form/extended video generation, which keeps more frame context resident and raises peak VRAM meaningfully above the plain I2V workflow. Recommended: **RTX 5090 (32GB)**, or **L40S (48GB)** for longer clips/higher batch.
-- **`video/minimax_h3_i2v_runpod.json`** (the WSL-local counterpart, `minimax_h3_i2v_wsl.json`, isn't a RunPod concern — see the tracked-workflows section above) — **requires a fresh Docker image.** MiniMax H3 support landed in upstream ComfyUI core on 2026-07-31/08-03 (`comfy_extras/nodes_minimax_h3.py`, `comfy/ldm/minimax/vae.py`, etc. — commits #15167/#15224/#15227), months after the `0.1.13` image (2026-04-04) was built. The current pushed image predates this node entirely and will fail to load the workflow (unrecognized node types) until rebuilt from current `master`. By far the heaviest workflow otherwise: `int8_convrot` diffusion model + a **32B-parameter Qwen3VL text encoder quantized to NVFP4** (`qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`) + separate video/audio VAEs. The 32B NVFP4 text encoder alone is ~16GB+ of weights before activations, VAEs, and the diffusion model are even loaded. This needs both a Blackwell GPU (for native NVFP4 throughput) and a large VRAM pool. Recommended: **RTX PRO 6000 Blackwell (96GB)** as the sweet spot; **B200/B300** if throughput matters more than cost. A 32GB RTX 5090 is Blackwell (fast NVFP4) but likely too tight on VRAM once the text encoder, diffusion model, and both VAEs are resident together — worth testing with `--reserve-vram`/model offload before committing to it for production runs.
+- **`video/minimax_h3_i2v_runpod.json`** (the WSL-local counterpart, `minimax_h3_i2v_wsl.json`, isn't a RunPod concern — see the tracked-workflows section above) — needs image `0.1.14` or newer (the H3 nodes landed upstream after `0.1.13`), and `0.1.16` or newer for the fast int8/NVFP4 kernels. By far the heaviest workflow otherwise: `int8_convrot` diffusion model + a **32B-parameter Qwen3VL text encoder quantized to NVFP4** (`qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`) + separate video/audio VAEs. The 32B NVFP4 text encoder alone is ~16GB+ of weights before activations, VAEs, and the diffusion model are even loaded. A Blackwell GPU gives native NVFP4 throughput. Recommended: **RTX 5090 (32GB)** as the default, since dynamic VRAM offload already runs these models on the 16GB 4060 Ti; **RTX PRO 6000 Blackwell (96GB)** for high resolutions or long clips; **B200/B300** if throughput matters more than cost.
 - **`sdxl.json`, `sdxl_face_correction.json`** — not video, but for reference: SDXL + Impact-Pack FaceDetailer is light by comparison, any 16GB+ Ada/Ampere card is fine.
 
 **Why this matters for the fork specifically**: all `mauro-files/run*.sh` launchers always pass `--use-sage-attention` (baked into `run-common.sh`), and SageAttention 2.2.0 (built via `mauro-files/install-sageattention.sh`) targets CUDA/Ada-class kernels — if a future workflow ever gets tested on non-Ada architectures on RunPod (e.g. an A100), confirm SageAttention still builds/runs there before assuming the same launch flags apply.

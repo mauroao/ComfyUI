@@ -1,6 +1,9 @@
 .git/
 .claude/
 .vscode/
+.playwright-mcp/
+input/*
+!input/.keepit
 output/
 temp/
 user/*
@@ -18,3 +21,5 @@ models/clip_vision/*
 models/vae/*
 models/upscale_models/*
 models/ultralytics/*
+models/LLM/
+models/SEEDVR2/

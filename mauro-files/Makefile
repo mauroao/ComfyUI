@@ -1,4 +1,4 @@
-TAG = mauroao/runpod-comfy:0.1.15
+TAG = mauroao/runpod-comfy:0.1.16
 
 docker-build:
 	docker build -t $(TAG) -f Dockerfile ..
