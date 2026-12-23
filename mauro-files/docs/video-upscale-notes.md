@@ -15,6 +15,27 @@ SeedVR2 is diffusion-based — it regenerates fine detail (shadows, texture) per
 
 **Mitigation applied** (worked well for us): raised `batch_size` 9→21 and `temporal_overlap` 2→4 (both must follow 4n+1 for batch_size). Community reports mitigation up to `batch_size=101-121`, but that's tuned for cards with far more VRAM (RTX 5090) than we have to spare — 21 was a middle ground, not a guaranteed fix, and it worked.
 
+## Skin artifacts and RelayVSR (2026-12-22)
+
+SeedVR2 exaggerates skin: faint blotches in the source become wrinkles, veins and dark spots. ByteDance documents this in the model card ("tend to overly generate details on inputs with very light degradations, e.g., 720p AIGC videos").
+
+`video/video_upscale_relayvsr_2x.json` is the alternative, using RelayVSR X2 (native ComfyUI nodes, retrained by LightX2V for H3 output). Tested on the 4060 Ti with two generic clips of ~5s at 544x736: a synthetic H3 clip and a stock clip that has a real 1080p version as ground truth. Values are contrast relative to the source resized with Lanczos, so 1.00 means unchanged. Wrinkles and blotches are measured on skin only, sharpness on the rest of the frame.
+
+| Variant | H3 wrinkles | H3 blotches | H3 sharpness | Stock wrinkles | Stock blotches | Stock sharpness | Time per clip |
+|---|---|---|---|---|---|---|---|
+| Real 1080p | - | - | - | 1.03 | 1.00 | 1.15 | - |
+| SeedVR2 3B (current settings) | 1.33 | 1.10 | 1.65 | 1.37 | 1.11 | 1.79 | ~415s |
+| SeedVR2, `latent_noise_scale=0.10` | 1.23 | 1.07 | 1.60 | - | - | - | ~362s |
+| SeedVR2, `input_noise_scale=0.10` | 1.33 | 1.11 | 1.64 | - | - | - | ~374s |
+| RelayVSR 2x, `detail=1.0` | 1.16 | 1.04 | 1.39 | 1.18 | 1.06 | 1.58 | ~18-24s |
+| RelayVSR 2x, `detail=0.6` | 1.08 | 1.02 | 1.18 | 1.09 | 1.03 | 1.29 | ~16s |
+| RelayVSR 4x reduced | 1.18 | 1.04 | 1.41 | - | - | - | ~75s |
+
+- The workflow defaults to `detail=0.7`, chosen by eye between 0.5 and 1.0. Times exclude RIFE.
+- **Known weakness**: only every 15th frame goes through the big model, so sharpness pulses every 15 frames: +10-15% at `detail=1.0`, +7-11% at 0.6. SeedVR2 stays under 2%. Lower `detail` if it shows as breathing.
+- RelayVSR does not repair blotches that are already in the source, it only amplifies them less.
+- If SeedVR2 is still preferred for a clip, `latent_noise_scale=0.10` is the only setting that helped.
+
 ## Alternative worth trying: FlashVSR (Alibaba)
 
 Also diffusion-based, but purpose-built around a spatio-temporal/streaming-window architecture instead of independent batches — processes each frame together with neighboring frames in a continuous window, specifically targeting the flicker problem SeedVR2 has.

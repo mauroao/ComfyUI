@@ -60,6 +60,11 @@ EOF
 mkdir -p "$COMFY_ROOT/custom_nodes/comfyui-wan-frame-length"
 ln -sf "$SCRIPT_DIR/files/comfyui-wan-frame-length/__init__.py" "$COMFY_ROOT/custom_nodes/comfyui-wan-frame-length/__init__.py"
 
+# comfyui-rife-stream-save: hand-written local node that interpolates with RIFE in chunks
+# and writes straight to MP4, so long upscaled videos don't run out of RAM.
+mkdir -p "$COMFY_ROOT/custom_nodes/comfyui-rife-stream-save"
+ln -sf "$SCRIPT_DIR/files/comfyui-rife-stream-save/__init__.py" "$COMFY_ROOT/custom_nodes/comfyui-rife-stream-save/__init__.py"
+
 mkdir -p "$COMFY_ROOT/custom_nodes/comfyui-frame-interpolation/ckpts/rife"
 FILE="$COMFY_ROOT/custom_nodes/comfyui-frame-interpolation/ckpts/rife/rife47.pth"
 if [ ! -f "$FILE" ]; then
