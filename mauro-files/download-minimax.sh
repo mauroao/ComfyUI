@@ -32,6 +32,10 @@ download_file_v2 "minimax-lora-bounceV07_fl2va-000230_Intense.safetensors" "http
 download_file_v2 "minimax-lora-titfuck_sideview-h3-7030.safetensors" "https://civitai.red/api/download/models/3289602?fileId=3174021&token=${RP_TOKEN}"
 download_file_v2 "minimax-lora-H3_slop_bounce.safetensors" "https://civitai.red/api/download/models/3250381?fileId=3137071&token=${RP_TOKEN}"
 
+# Private HuggingFace LoRAs (require HF_TOKEN) - for video/minimax_h3_i2v_wsl_character_lora.json and video/minimax_h3_ref2va_wsl*.json
+download_file_hf_private "s3xyv3n3r4_h3_i2v_v2_000001500.safetensors" "https://huggingface.co/mauroao/lora_minimax_h3_i2v_s3xyv3n3r4/resolve/main/training_result_1/checkpoint_6/s3xyv3n3r4_h3_i2v_v2_000001500.safetensors"
+download_file_hf_private "s3xyv3n3r4_h3_i2v_v2_000001750.safetensors" "https://huggingface.co/mauroao/lora_minimax_h3_i2v_s3xyv3n3r4/resolve/main/training_result_1/checkpoint_7/s3xyv3n3r4_h3_i2v_v2_000001750.safetensors"
+
 # Upscale Model
 cd "$COMFY_ROOT/models/upscale_models/"
 download_file "RealESRGAN_x2.pth" "https://huggingface.co/ai-forever/Real-ESRGAN/resolve/a86fc6182b4650b4459cb1ddcb0a0d1ec86bf3b0/RealESRGAN_x2.pth?download=true"
