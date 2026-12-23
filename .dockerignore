@@ -22,4 +22,3 @@ models/vae/*
 models/upscale_models/*
 models/ultralytics/*
 models/LLM/
-models/SEEDVR2/
